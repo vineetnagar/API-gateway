@@ -1,11 +1,26 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
-import { generateApiKey } from "../services/keyService.js";
+import {
+  getApiKeys,
+  getApiKeyById,
+  updateApiKey,
+  revokeApiKey,
+} from "../services/admin/keyService.js";
+import { generateApiKey } from "../services/KeyService.js";
+import { updateApiKeySchema } from "../validator/admin/keySchema.js";
+import validate from "../middleware/validate.js";
 import {
   UnauthorizedError,
   ValidationError,
   NotFoundError,
 } from "../errors/AppError.js";
+import {
+  createCustomer,
+  getCustomers,
+  getCustomerById,
+  updateCustomer,
+  deleteCustomer,
+} from "../services/admin/customerService.js";
 
 const adminRouter = Router();
 
@@ -62,4 +77,228 @@ const createAPIKey = async (req, res, next) => {
 
 adminRouter.post("/keys", createAPIKey);
 
+adminRouter.get("/keys", async (req, res, next) => {
+  try {
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 10;
+
+    if (
+      !Number.isInteger(page) ||
+      !Number.isInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      throw new ValidationError("Invalid page or limit");
+    }
+
+    const result = await getApiKeys(page, limit);
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/keys/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id < 1) {
+      throw new ValidationError("Invalid API key ID");
+    }
+
+    const key = await getApiKeyById(id);
+
+    if (!key) {
+      throw new NotFoundError("API key not found");
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: key,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.patch(
+  "/keys/:id",
+  validate(updateApiKeySchema),
+  async (req, res, next) => {
+    try {
+      const { id } = req.validated.params;
+      const data = req.validated.body;
+
+      const updatedKey = await updateApiKey(id, data);
+
+      return res.status(200).json({
+        success: true,
+        data: updatedKey,
+      });
+    } catch (error) {
+      if (error.code === "P2025") {
+        return next(new NotFoundError("API key not found"));
+      }
+
+      next(error);
+    }
+  },
+);
+
+adminRouter.patch("/keys/:id/revoke", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id < 1) {
+      throw new ValidationError("Invalid API key ID");
+    }
+
+    const revokedKey = await revokeApiKey(id);
+
+    return res.status(200).json({
+      success: true,
+      message: "API key revoked successfully",
+      data: revokedKey,
+    });
+  } catch (error) {
+    if (error.code === "P2025") {
+      return next(new NotFoundError("API key not found"));
+    }
+
+    next(error);
+  }
+});
+
+adminRouter.post("/customers", async (req, res, next) => {
+  try {
+    const { name, email } = req.body ?? {};
+
+    if (
+      typeof name !== "string" ||
+      name.trim().length < 2 ||
+      typeof email !== "string" ||
+      !email.includes("@")
+    ) {
+      throw new ValidationError("Valid name and email are required");
+    }
+
+    const customer = await createCustomer({
+      name: name.trim(),
+      email: email.trim(),
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: customer,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/customers", async (req, res, next) => {
+  try {
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 10;
+
+    if (
+      !Number.isInteger(page) ||
+      !Number.isInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      throw new ValidationError("Invalid page or limit");
+    }
+
+    const result = await getCustomers(page, limit);
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/customers/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id < 1) {
+      throw new ValidationError("Invalid customer ID");
+    }
+
+    const customer = await getCustomerById(id);
+
+    if (!customer) {
+      throw new NotFoundError("Customer not found");
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: customer,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.patch("/customers/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const { name, email } = req.body ?? {};
+
+    if (!Number.isInteger(id) || id < 1) {
+      throw new ValidationError("Invalid customer ID");
+    }
+
+    if (
+      (name === undefined && email === undefined) ||
+      (name !== undefined &&
+        (typeof name !== "string" || name.trim().length < 2)) ||
+      (email !== undefined &&
+        (typeof email !== "string" || !email.includes("@")))
+    ) {
+      throw new ValidationError("Invalid customer update data");
+    }
+
+    const customer = await updateCustomer(id, {
+      ...(name !== undefined && { name: name.trim() }),
+      ...(email !== undefined && { email: email.trim() }),
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: customer,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.delete("/customers/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id < 1) {
+      throw new ValidationError("Invalid customer ID");
+    }
+
+    await deleteCustomer(id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Customer and associated API keys deleted successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 export default adminRouter;

@@ -37,3 +37,33 @@ model ApiKey {
   @@index([keyPrefix])
   @@index([customerId])
 }
+
+model Route {
+  id        Int      @id @default(autoincrement())
+  path      String   @unique
+  rewriteTo String
+  isActive  Boolean  @default(true)
+  targets   Target[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Target {
+  id        Int      @id @default(autoincrement())
+  routeId   Int
+  url       String
+  isActive  Boolean  @default(true)
+  route     Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([routeId])
+}
+
+model Admin {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String
+  role         String   @default("ADMIN")
+  createdAt    DateTime @default(now())
+}

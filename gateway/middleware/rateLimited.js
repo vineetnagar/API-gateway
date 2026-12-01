@@ -1,5 +1,6 @@
 import { redis } from "../lib/redis.js";
 import { TooManyRequestError, UnauthorizedError } from "../errors/AppError.js";
+import { logger } from "../lib/logger.js";
 
 const rateLimiter = async (req, res, next) => {
   try {
@@ -8,7 +9,7 @@ const rateLimiter = async (req, res, next) => {
     }
 
     const { id, rateLimitPerMinute } = req.apiKey;
-    console.log("RATE LIMIT:", rateLimitPerMinute);
+    logger.info("RATE LIMIT:", rateLimitPerMinute);
     const currentTime = Math.floor(Date.now() / 1000);
     const currentBlock = Math.floor(currentTime / 60);
     const secondsUntilReset = 60 - (currentTime % 60);
