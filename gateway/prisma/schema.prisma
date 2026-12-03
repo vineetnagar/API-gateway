@@ -32,7 +32,7 @@ model ApiKey {
   createdAt          DateTime  @default(now())
   expiresAt          DateTime?
   lastUsedAt         DateTime?
-  rateLimitPerMinute Int       @default(60)
+  rateLimitPerMinute Int       @default(2)
 
   @@index([keyPrefix])
   @@index([customerId])

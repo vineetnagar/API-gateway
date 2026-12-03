@@ -17,8 +17,6 @@ const errorHandler = (err, req, res, next) => {
           ...(isKnown && err.details && { details: err.details }),
         },
       }));
-
-    next();
   } catch (error) {
     next(error);
   }

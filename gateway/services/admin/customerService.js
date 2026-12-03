@@ -1,6 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 
-export const createCustomer = async () => {
+export const createCustomer = async (data) => {
   return await prisma.customer.create({
     data: {
       name: data.name,

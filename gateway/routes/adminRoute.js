@@ -9,6 +9,20 @@ import {
 import { generateApiKey } from "../services/KeyService.js";
 import { updateApiKeySchema } from "../validator/admin/keySchema.js";
 import validate from "../middleware/validate.js";
+import requireAdmin from "../middleware/requireAdmin.js";
+import {
+  createRoute,
+  getRoutes,
+  getRouteById,
+  updateRoute,
+  deleteRoute,
+} from "../services/admin/routeService.js";
+import {
+  createRouteSchema,
+  listRoutesSchema,
+  getRouteByIdSchema,
+  updateRouteSchema,
+} from "../validator/admin/routeSchema.js";
 import {
   UnauthorizedError,
   ValidationError,
@@ -23,14 +37,9 @@ import {
 } from "../services/admin/customerService.js";
 
 const adminRouter = Router();
-
+adminRouter.use(requireAdmin);
 const createAPIKey = async (req, res, next) => {
   try {
-    const secret = process.env.ADMIN_SECRET;
-    if (!secret || req.get("x-admin-secret") !== secret) {
-      throw new UnauthorizedError("Invalid admin secret");
-    }
-
     const { customerId, allowedPaths } = req.body ?? {};
 
     if (!Number.isInteger(customerId)) {
@@ -76,6 +85,28 @@ const createAPIKey = async (req, res, next) => {
 };
 
 adminRouter.post("/keys", createAPIKey);
+
+adminRouter.post(
+  "/routes",
+  validate(createRouteSchema),
+  async (req, res, next) => {
+    try {
+      const route = await createRoute(req.validated.body);
+
+      return res.status(201).json({
+        success: true,
+        message: "Route created successfully",
+        data: route,
+      });
+    } catch (error) {
+      if (error.code === "P2002") {
+        return next(new ValidationError("This route path already exists"));
+      }
+
+      next(error);
+    }
+  },
+);
 
 adminRouter.get("/keys", async (req, res, next) => {
   try {
@@ -301,4 +332,100 @@ adminRouter.delete("/customers/:id", async (req, res, next) => {
     next(error);
   }
 });
+
+adminRouter.get(
+  "/routes",
+  validate(listRoutesSchema),
+  async (req, res, next) => {
+    try {
+      const { page, limit } = req.validated.query;
+
+      const result = await getRoutes(page, limit);
+
+      return res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+adminRouter.get(
+  "/routes/:id",
+  validate(getRouteByIdSchema),
+  async (req, res, next) => {
+    try {
+      const { id } = req.validated.params;
+
+      const route = await getRouteById(id);
+
+      if (!route) {
+        throw new NotFoundError("Route not found");
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: route,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+adminRouter.patch(
+  "/routes/:id",
+  validate(updateRouteSchema),
+  async (req, res, next) => {
+    try {
+      const { id } = req.validated.params;
+      const data = req.validated.body;
+
+      const route = await updateRoute(id, data);
+
+      return res.status(200).json({
+        success: true,
+        message: "Route updated successfully",
+        data: route,
+      });
+    } catch (error) {
+      if (error.code === "P2025") {
+        return next(new NotFoundError("Route not found"));
+      }
+
+      if (error.code === "P2002") {
+        return next(new ConflictError("This route path already exists"));
+      }
+
+      next(error);
+    }
+  },
+);
+
+adminRouter.delete(
+  "/routes/:id",
+  validate(getRouteByIdSchema),
+  async (req, res, next) => {
+    try {
+      const { id } = req.validated.params;
+
+      const deletedRoute = await deleteRoute(id);
+
+      return res.status(200).json({
+        success: true,
+        message: "Route deleted successfully",
+        data: deletedRoute,
+      });
+    } catch (error) {
+      if (error.code === "P2025") {
+        return next(new NotFoundError("Route not found"));
+      }
+
+      next(error);
+    }
+  },
+);
+
 export default adminRouter;
